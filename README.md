@@ -187,9 +187,10 @@ node bin/doctor.mjs                 # 人类可读表格
 node bin/doctor.mjs --json          # 机器可读，喂给别的脚本
 node bin/doctor.mjs --report perf.md   # 生成 Markdown 报告
 node bin/doctor.mjs --dir D:/other-profile
+node bin/doctor.mjs --history --limit 30   # 最近 30 条帧预算快照（来自 .state/metrics.jsonl）
 ```
 
-不需要浏览器开着，也不需要 DSH 在跑。
+静态体检不需要浏览器开着，也不需要 DSH 在跑；`--history` 读的是插件跑起来之后攒下的快照。
 
 ### HTTP
 

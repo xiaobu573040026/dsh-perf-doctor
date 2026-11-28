@@ -6,8 +6,11 @@
  *   node bin/doctor.mjs --json              machine readable
  *   node bin/doctor.mjs --report out.md     write the Markdown report
  *   node bin/doctor.mjs --dir <profile>     scan another profile directory
+ *   node bin/doctor.mjs --history --limit 20  recent frame-budget snapshots
  */
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defaultProfileDir, scanProfile } from "../lib/scan.js";
 import { renderReport } from "../lib/api.js";
 
@@ -25,6 +28,48 @@ if (!fs.existsSync(dir)) {
   console.error(`找不到 profile 目录：${dir}`);
   console.error("用 --dir 指定，或设置 DSH_PROFILE_DIR。");
   process.exit(1);
+}
+
+const stateDir =
+  process.env.DSH_PERF_DOCTOR_STATE || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".state");
+
+if (flag("history")) {
+  const limit = Math.max(1, Number(value("limit", 20)) || 20);
+  const file = path.join(stateDir, "metrics.jsonl");
+  if (!fs.existsSync(file)) {
+    console.log(`还没有帧预算快照：${file}`);
+    console.log("装上插件、用一会儿界面，宿主半每 15 秒会写一条；也可以直接看面板的趋势折线。");
+    process.exit(0);
+  }
+  const rows = [];
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      rows.push(JSON.parse(line));
+    } catch {
+      /* a torn tail line is expected after a crash; skip it */
+    }
+  }
+  const tail = rows.slice(-limit);
+  console.log("");
+  console.log(`  最近 ${tail.length} 条帧预算快照（共 ${rows.length} 条，${file}）`);
+  console.log("");
+  console.log("  时间        帧率  卡顿帧  脚本%  样式%  强同%  DOM");
+  console.log("  ───────────────────────────────────────────────────");
+  for (const r of tail) {
+    const t = r.at ? new Date(r.at).toLocaleTimeString("zh-CN", { hour12: false }) : "—";
+    const b = r.budget || {};
+    const pct = b.pct || {};
+    const pad = (v, n) => String(v ?? "—").padStart(n);
+    console.log(
+      `  ${String(t).padEnd(10)}${pad(Math.round(r.fps ?? 0), 5)}${pad(b.frames ?? 0, 7)}${pad(pct.script ?? 0, 7)}${pad(
+        pct.style ?? 0,
+        7,
+      )}${pad(pct.forced ?? 0, 6)}${pad(r.dom && r.dom.now != null ? r.dom.now : "—", 7)}`,
+    );
+  }
+  console.log("");
+  process.exit(0);
 }
 
 const scan = scanProfile(dir);
