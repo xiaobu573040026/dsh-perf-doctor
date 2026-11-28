@@ -266,7 +266,9 @@ function gcmToken() {
 }
 const repoUrl = (pkg.repository && (pkg.repository.url || pkg.repository)) || "";
 const m = /github\.com[/:]([^/]+)\/([^/.]+)/.exec(repoUrl);
-const token = skipPush ? "" : gcmToken();
+// GH_TOKEN (device-flow / CI) wins; Git Credential Manager is the fallback for
+// a machine where you already signed in interactively.
+const token = skipPush ? "" : process.env.GH_TOKEN || gcmToken();
 let releaseUrl = null;
 let assetUrl = null;
 if (m && token) {
