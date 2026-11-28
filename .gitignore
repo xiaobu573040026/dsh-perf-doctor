@@ -1,0 +1,8 @@
+# runtime state (events, per-instance config) — never commit
+.state/
+releases/
+node_modules/
+
+# test fixtures
+test/.tmp/
+test/.tmp-api/

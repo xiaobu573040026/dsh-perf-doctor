@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/**
+ * perf-doctor CLI — the same static scan, in a terminal, with no browser open.
+ *
+ *   node bin/doctor.mjs                     human table for the active profile
+ *   node bin/doctor.mjs --json              machine readable
+ *   node bin/doctor.mjs --report out.md     write the Markdown report
+ *   node bin/doctor.mjs --dir <profile>     scan another profile directory
+ */
+import fs from "node:fs";
+import { defaultProfileDir, scanProfile } from "../lib/scan.js";
+import { renderReport } from "../lib/api.js";
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const value = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : fallback;
+};
+
+const cfg = { lazyTurns: true, pauseHidden: true, calmScroll: true };
+const dir = value("dir", defaultProfileDir());
+
+if (!fs.existsSync(dir)) {
+  console.error(`找不到 profile 目录：${dir}`);
+  console.error("用 --dir 指定，或设置 DSH_PROFILE_DIR。");
+  process.exit(1);
+}
+
+const scan = scanProfile(dir);
+
+if (flag("json")) {
+  console.log(JSON.stringify(scan, null, 2));
+  process.exit(0);
+}
+
+const out = value("report", null);
+if (out) {
+  fs.writeFileSync(out, renderReport(scan, cfg), "utf8");
+  console.log(`已写入 ${out}`);
+  process.exit(0);
+}
+
+const kb = (n) => `${Math.round(n / 1024)} KB`.padStart(9);
+console.log("");
+console.log(`profile  ${scan.profileDir}`);
+console.log(
+  `概况     ${scan.totals.withClient} 个带浏览器端的插件 / 常驻 ${Math.round(scan.totals.clientBytes / 1024)} KB / 前两名占 ${scan.concentration}%`,
+);
+if (scan.totals.missing.length) {
+  console.log(`宿主内置 ${scan.totals.missing.length} 个（不在 node_modules）：${scan.totals.missing.join(", ")}`);
+}
+console.log("");
+console.log("   插件                              版本      常驻JS  iv raf  mo 监听  嫌疑分");
+console.log("  ────────────────────────────────────────────────────────────────────────────");
+for (const b of scan.ranked) {
+  const pad = (s, n) => String(s).padEnd(n);
+  console.log(
+    `  ${pad(b.name, 32)}${pad(b.version ?? "—", 9)}${kb(b.clientBytes)}  ${String(b.counts.setInterval ?? 0).padStart(2)} ${String(
+      b.counts.requestAnimationFrame ?? 0,
+    ).padStart(3)} ${String(b.counts.MutationObserver ?? 0).padStart(3)} ${String(b.counts.addEventListener ?? 0).padStart(4)}  ${String(
+      b.score,
+    ).padStart(7)}  ${b.level}`,
+  );
+}
+console.log("");
+const worst = scan.ranked.slice(0, 3);
+if (worst.length) {
+  console.log("  最值得怀疑的：");
+  for (const b of worst) {
+    const bits = [];
+    if (b.counts.setInterval) bits.push(`${b.counts.setInterval} 个 setInterval`);
+    if (b.counts.requestAnimationFrame) bits.push(`${b.counts.requestAnimationFrame} 处 rAF`);
+    if (b.counts.MutationObserver) bits.push(`${b.counts.MutationObserver} 个 MutationObserver`);
+    console.log(`   · ${b.name} — ${Math.round(b.clientBytes / 1024)} KB${bits.length ? "，" + bits.join("，") : ""}`);
+  }
+}
+
+const patches = scan.patches;
+if (patches && patches.rows.length) {
+  console.log("");
+  console.log(`  全局 API 改写（${patches.patchers} 个插件，冲突 ${patches.conflicts.length} 处）：`);
+  for (const row of patches.rows) {
+    const tag = row.risk === "conflict" ? "冲突" : "单例";
+    console.log(`   · [${tag}] ${row.target} ← ${row.plugins.join(", ")}`);
+  }
+  if (!patches.conflicts.length) {
+    console.log("   没有两个插件改写同一个全局 API，所以卡顿不是「互相打架」造成的。");
+  }
+} else {
+  console.log("");
+  console.log("  没有插件改写全局 API（setTimeout/fetch/Element.prototype 等）。");
+}
+console.log("");
+console.log("  嫌疑分是静态启发式，用来排序而不是定罪。实测归因：设置 → 性能 → 采样 20 秒。");
+console.log("  生成可粘贴的报告：node bin/doctor.mjs --report perf.md");
+console.log("");

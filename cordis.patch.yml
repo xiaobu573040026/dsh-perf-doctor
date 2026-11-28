@@ -1,0 +1,20 @@
+# dsh-perf-doctor 的启用行。
+#
+# 面板里改的开关会写进 <stateDir>/config.json，并且**优先于**这里的值——
+# 否则每次重启都会把用户的开关按回去。
+- insert:
+    - id: perf-doctor
+      name: dsh-perf-doctor
+      config:
+        enabled: true          # 总开关：关掉后连 HTTP 路由都不注册
+        lazyTurns: true        # 省渲染：屏幕外的消息 content-visibility:auto
+        pauseHidden: true      # 切到后台时暂停动画与过渡
+        calmScroll: true       # 滚动容器 overscroll-behavior: contain
+        autoDegrade: true      # 帧率持续低于阈值时自动提高省渲染强度（只会更省，不改宿主 JS）
+        degradeBelow: 45       # 降级阈值 fps：连续 3 秒低于 (阈值-8) 就升一级，连续 6 秒高于阈值就退一级
+        intrinsicMin: 160      # 占位高度下限（px），太小的消息不留白
+        intrinsicMax: 900      # 占位高度上限（px），避免超长回答把滚动条撑飞
+        top: 8                 # 报告里列出的插件条数
+        log: true              # 往 .state/events.jsonl 记一行加载/扫描结果
+        profileDir: ""         # 留空 = 自动探测 $DSH_PROFILE_DIR 或 ~/.dsh/profiles/$DSH_PROFILE
+        stateDir: ""           # 留空 = 包目录下的 .state
