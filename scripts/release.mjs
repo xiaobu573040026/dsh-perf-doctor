@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { insertSection } from "../lib/changelog.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkgPath = path.join(ROOT, "package.json");
@@ -90,7 +91,7 @@ if (fs.existsSync(path.join(ROOT, "test"))) {
     throw new Error("测试未全绿，已中止发布");
   }
 }
-const entries = ["lib/index.js", "lib/scan.js", "lib/api.js", "lib/client.js", "bin/doctor.mjs"].filter((p) =>
+const entries = ["lib/index.js", "lib/scan.js", "lib/api.js", "lib/client.js", "lib/changelog.js", "bin/doctor.mjs"].filter((p) =>
   fs.existsSync(path.join(ROOT, p)),
 );
 for (const entry of entries) run(process.execPath, ["--check", entry]);
@@ -122,16 +123,9 @@ if (fs.existsSync(clientPath)) {
 const changelogPath = path.join(ROOT, "CHANGELOG.md");
 let changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, "utf8") : "# Changelog\n";
 const section = `## [${version}] — ${today}\n\n- ${notes}\n`;
-if (!changelog.includes(`## [${version}]`)) {
-  if (changelog.includes("## [Unreleased]")) {
-    // 插到 Unreleased 小节（其后的第一处 "## ["）之前
-    const idx = changelog.indexOf("## [Unreleased]");
-    const afterUnreleased = changelog.indexOf("\n## [", idx + 5);
-    const at = afterUnreleased === -1 ? changelog.length : afterUnreleased + 1;
-    changelog = `${changelog.slice(0, at)}${section}\n${changelog.slice(at)}`;
-  } else {
-    changelog = changelog.replace(/\n*$/, "\n\n") + section;
-  }
+const before = changelog;
+changelog = insertSection(changelog, version, section);
+if (changelog !== before) {
   fs.writeFileSync(changelogPath, changelog, "utf8");
   log("CHANGELOG 已插入本次小节");
 }
