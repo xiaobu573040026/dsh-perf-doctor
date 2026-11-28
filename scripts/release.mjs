@@ -227,8 +227,13 @@ if (tagExists) {
 }
 
 // ── 7. 推送（HTTP/1.1 + 重试） ────────────────────────────────────────────
+// With GH_TOKEN set we push through a one-shot credential helper, so no token
+// is ever written into .git/config or the remote URL.
+const credArgs = process.env.GH_TOKEN
+  ? ["-c", 'credential.helper=!f(){ echo username=x-access-token; echo password="$GH_TOKEN"; };f']
+  : [];
 if (!skipPush) {
-  const pushArgs = ["-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", "HEAD:main", tag];
+  const pushArgs = [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", "HEAD:main", tag];
   let pushed = false;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     try {
@@ -295,7 +300,7 @@ if (m && token) {
 // ── 9. 快照分支 ───────────────────────────────────────────────────────────
 try {
   run("git", ["branch", "-f", `release/${version}`, tag]);
-  run("git", ["-c", "http.version=HTTP/1.1", "push", "origin", `release/${version}`]);
+  run("git", [...credArgs, "-c", "http.version=HTTP/1.1", "push", "origin", `release/${version}`]);
   log(`快照分支 release/${version} 已推送`);
 } catch (e) {
   console.log(`  快照分支推送失败（不影响发布）：${String(e.stderr || e.message).split("\n")[0]}`);
