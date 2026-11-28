@@ -10,6 +10,7 @@
 - **面板「导出报告」**：把 Markdown 报告下载成 `dsh-perf-report-<日期>.md`，可直接喂给 AI 或贴进 issue；环境不支持 Blob 下载时退化为新标签页打开。
 - 面板遥测区新增一行「媒体懒加载：图片 N · 视频 N」，作为这条链路真的跑起来的证据。
 - 新增配置键 `lazyMedia`（`cordis.patch.yml`、`CONFIG_KEYS`、面板开关同步）。
+- **批量启停**：`POST /toggle` 支持 `{all: true, enabled}`，一次性暂停/恢复所有非受保护插件（跳过本插件、插件市场与 `@deepseek-ai/*`），面板加「暂停全部第三方」「全部恢复」两个按钮。
 
 ### 说明
 

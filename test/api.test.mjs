@@ -382,3 +382,45 @@ test("POST /compare appends one A/B sample", async () => {
   const bad = await call({}, routes, "/compare", { method: "POST", body: "{" });
   assert.equal(bad.statusCode, 400);
 });
+
+test("POST /toggle {all} skips protected entries and audits the batch", async () => {
+  const live = fakeLoader(["alpha", "beta", "dsh-perf-doctor", "dsh-plugin"]);
+  const { routes, stateDir } = setup({ loader: live.loader });
+  const res = await call({}, routes, "/toggle", {
+    method: "POST",
+    body: JSON.stringify({ all: true, enabled: false }),
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.all, true);
+  assert.equal(body.enabled, false);
+  assert.deepEqual(body.names, ["alpha", "beta"], "self and the plugin market stay up");
+  assert.equal(
+    live.calls.filter((c) => c.patch.disabled === true).length,
+    2,
+    "exactly the two third-party entries were disabled",
+  );
+  const audit = fs.readFileSync(path.join(stateDir, "toggles.jsonl"), "utf8").trim().split("\n");
+  const last = JSON.parse(audit[audit.length - 1]);
+  assert.equal(last.kind, "toggle-all");
+  assert.deepEqual(last.targets, ["alpha", "beta"]);
+});
+
+test("POST /toggle {all} without a loader is 501, and {all} can resume", async () => {
+  const bare = setup();
+  const denied = await call({}, bare.routes, "/toggle", {
+    method: "POST",
+    body: JSON.stringify({ all: true, enabled: false }),
+  });
+  assert.equal(denied.statusCode, 501);
+
+  const live = fakeLoader(["alpha"]);
+  const { routes } = setup({ loader: live.loader });
+  live.entries[0].options.disabled = true;
+  const back = await call({}, routes, "/toggle", {
+    method: "POST",
+    body: JSON.stringify({ all: true, enabled: true }),
+  });
+  assert.equal(back.statusCode, 200);
+  assert.deepEqual(JSON.parse(back.body).names, ["alpha"]);
+});
