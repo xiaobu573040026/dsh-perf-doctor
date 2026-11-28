@@ -1,6 +1,6 @@
 {
   "name": "dsh-perf-doctor",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "DSH client performance doctor: additive static audit, frame-budget breakdown via LoAF, live pause for third-party plugins, A/B measurement and automatic downgrade, with a panel and a CLI report.",
   "type": "module",
   "main": "lib/index.js",

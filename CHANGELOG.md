@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-11-28
+
+- 自重载：新增 POST /perf-doctor/api/reload 与 scripts/reload.mjs，改完 lib/ 后让宿主重新 import 磁盘代码，不必重启 DeepSeekRuntime；面板 A/B 区加「重载插件」按钮；失败自动回滚，只对本包生效
+
 ## [0.7.0] — 2026-11-28
 
 - 卡了自动取证：帧率跌破阈值时自动采 8 秒并把最耗帧来源写进快照/报告（最多 5 分钟一次）；新增 autoSample 配置与面板开关；报告新增「卡顿取样归因」行
