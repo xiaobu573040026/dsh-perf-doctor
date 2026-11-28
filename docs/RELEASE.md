@@ -52,10 +52,25 @@ node scripts/release.mjs --bump minor --notes "实时暂停插件、A/B 对比�
 
 ```bash
 --dry-run          # 只算版本号与包名，不写文件
+--pack-only        # 彩排：跑测试+语法+打包并回读 zip 清单、检查 git 干净，不写不提交
 --no-push          # 只做本地 commit + 打包
 --version 0.3.1    # 跳过 bump，指定版本
 --notes "..."      # Release 说明
 ```
+
+### 发布前彩排（推荐）
+
+```bash
+node scripts/release.mjs --pack-only
+```
+
+输出形如：
+
+```json
+{ "stage": "pack-only", "version": "0.4.0", "bytes": 78825, "entries": 25, "leaked": [], "treeUntouched": true }
+```
+
+`leaked` 必须为空（否则说明 `.state`/`.git`/`releases` 混进了包），`treeUntouched` 必须为 `true`（否则说明彩排动了文件，比如 CHANGELOG 被写）。这两条任一不满足，脚本以退出码 1 结束。
 
 ## 凭据
 

@@ -11,11 +11,18 @@
 - 面板遥测区新增一行「媒体懒加载：图片 N · 视频 N」，作为这条链路真的跑起来的证据。
 - 新增配置键 `lazyMedia`（`cordis.patch.yml`、`CONFIG_KEYS`、面板开关同步）。
 - **批量启停**：`POST /toggle` 支持 `{all: true, enabled}`，一次性暂停/恢复所有非受保护插件（跳过本插件、插件市场与 `@deepseek-ai/*`），面板加「暂停全部第三方」「全部恢复」两个按钮。
+- **报告带上实测证据**：导出的 Markdown 新增「实测证据」段——最近一次采样的帧率、LoAF 帧数、帧预算三段占比、DOM 规模、最耗帧来源、媒体数量、降级档位，以及 A/B 差值与最近的启停操作。`bin/doctor.mjs --report` 也能读到同一份 `.state/*.jsonl`，离线出同样的报告。
+- **`scripts/release.mjs --pack-only`**：只跑测试 + 语法检查 + 打包，并回读 zip 清单确认没混进 `.state`/`.git`/`releases`、`git status` 干净，不写 package.json、不提交。发布前彩排用。
+
+### 变更
+
+- **「全部关掉」现在真的零定时器**：关闭 `lazyMedia` / `autoDegrade` 会 `clearInterval` 掉对应定时器，重新打开时再挂回来（新增 `syncTimers()` 与回归测试）。
+- 面板采样按钮的 500ms 轮询改为采样结束后自清理，不再常驻。
 
 ### 说明
 
 - 本版不改任何宿主行为，仍然只在浏览器运行时做 CSS 打标与属性补全。
-- 测试 53/53。
+- 测试 58/58。
 
 ## [0.3.0] — 2026-11-28
 

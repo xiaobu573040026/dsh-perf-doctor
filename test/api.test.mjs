@@ -424,3 +424,62 @@ test("POST /toggle {all} without a loader is 501, and {all} can resume", async (
   assert.equal(back.statusCode, 200);
   assert.deepEqual(JSON.parse(back.body).names, ["alpha"]);
 });
+
+test("renderReport folds live evidence into the markdown", () => {
+  const scan = {
+    scannedAt: "2026-11-28T00:00:00.000Z",
+    profileDir: "C:/profiles/desktop",
+    totals: { withClient: 1, clientBytes: 2048, missing: [] },
+    concentration: 100,
+    ranked: [
+      {
+        name: "alpha",
+        version: "1.0.0",
+        clientBytes: 2048,
+        counts: { setInterval: 2, requestAnimationFrame: 1, MutationObserver: 0, addEventListener: 3 },
+        score: 20,
+        peerPlugins: [],
+      },
+    ],
+    patches: { rows: [], conflicts: [], patchers: 0 },
+  };
+  const md = renderReport(scan, { lazyTurns: true }, {
+    metrics: [
+      {
+        at: "2026-11-28T00:01:00.000Z",
+        fps: 48,
+        loaf: 3,
+        budget: { dur: 22, pct: { script: 60, style: 30, forced: 10 } },
+        dom: { now: 900, peak: 950, growth: 20 },
+        sources: [{ name: "alpha", ms: 12 }],
+        media: { images: 4, videos: 1 },
+        degrade: { level: 1, fps: 30 },
+      },
+    ],
+    probes: [{ note: "turnSelector=[data-chat-turn] cv=240 turns=135" }],
+    toggles: [{ kind: "toggle", name: "alpha", enabled: false }],
+    ab: [
+      { kind: "base", sample: { fps: 40, minFps: 20, stallFrames: 12 } },
+      { kind: "after", sample: { fps: 52, minFps: 30, stallFrames: 4 } },
+    ],
+  });
+  assert.match(md, /## 实测证据/);
+  assert.match(md, /帧预算：22ms\/帧（脚本 60% · 样式与布局 30% · 强制同步布局 10%）/);
+  assert.match(md, /媒体懒加载已处理：图片 4、视频 1/);
+  assert.match(md, /A\/B：帧率 \+12、最低帧 \+10、卡顿帧 -8/);
+  assert.match(md, /暂停 alpha/);
+});
+
+test("renderReport degrades honestly when there is no evidence yet", () => {
+  const scan = {
+    scannedAt: "t",
+    profileDir: "p",
+    totals: { withClient: 0, clientBytes: 0, missing: [] },
+    concentration: 0,
+    ranked: [],
+    patches: { rows: [], conflicts: [], patchers: 0 },
+  };
+  const md = renderReport(scan, {}, { metrics: [], probes: [], toggles: [], ab: [] });
+  assert.match(md, /还没有实测数据/);
+  assert.match(md, /还没有成对的基线\/对比采样/);
+});

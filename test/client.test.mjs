@@ -410,3 +410,26 @@ test("lazyMedia keeps an author's explicit loading/preload attributes", () => {
   assert.equal(autoplay.getAttribute("preload"), "auto");
   assert.equal(eager.getAttribute("decoding"), "async", "decoding has no author intent to respect");
 });
+
+test("turning a feature off really clears its timer", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const store = exports.__internals.store;
+
+  exports.__internals.startMediaLazy();
+  exports.__internals.watchFrameBudget();
+  assert.ok(store.mediaTimer, "media timer 应该在跑");
+  assert.ok(store.degradeTimer, "降级判定应该在跑");
+
+  // lazyMedia:false + autoDegrade:false → 两个定时器都被清掉
+  store.cfg = { ...store.cfg, lazyMedia: false, autoDegrade: false };
+  exports.__internals.syncTimers();
+  assert.equal(store.mediaTimer, null);
+  assert.equal(store.degradeTimer, null);
+
+  // 再打开 → 重新挂上
+  store.cfg = { ...store.cfg, lazyMedia: true, autoDegrade: true };
+  exports.__internals.syncTimers();
+  assert.ok(store.mediaTimer, "重新打开后 media timer 应该回来");
+  assert.ok(store.degradeTimer, "重新打开后降级判定应该回来");
+});

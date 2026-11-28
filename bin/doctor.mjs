@@ -81,7 +81,31 @@ if (flag("json")) {
 
 const out = value("report", null);
 if (out) {
-  fs.writeFileSync(out, renderReport(scan, cfg), "utf8");
+  // The CLI runs outside the host, so it can still read the same .state/*.jsonl
+  // and produce the same evidence-backed report the panel exports.
+  const readJsonl = (file, limit) => {
+    try {
+      const rows = [];
+      for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          rows.push(JSON.parse(line));
+        } catch {
+          /* torn tail */
+        }
+      }
+      return rows.slice(-limit);
+    } catch {
+      return [];
+    }
+  };
+  const evidence = {
+    metrics: readJsonl(path.join(stateDir, "metrics.jsonl"), 3),
+    probes: readJsonl(path.join(stateDir, "probe.jsonl"), 2),
+    toggles: readJsonl(path.join(stateDir, "toggles.jsonl"), 5),
+    ab: readJsonl(path.join(stateDir, "ab.jsonl"), 6),
+  };
+  fs.writeFileSync(out, renderReport(scan, cfg, evidence), "utf8");
   console.log(`已写入 ${out}`);
   process.exit(0);
 }
