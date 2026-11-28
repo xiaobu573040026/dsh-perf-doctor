@@ -451,6 +451,7 @@ test("the panel offers one-click A/B plus a restore button", () => {
   assert.match(text, /A\/B/);
   assert.match(text, /自动 A\/B/);
   assert.match(text, /恢复原设置/);
+  assert.match(text, /重载插件/, "改了代码要有自重的按钮，不然只能重启宿主");
 });
 
 test("versionMismatch flags a stale host half but stays quiet for dev builds", () => {

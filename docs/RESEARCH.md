@@ -171,3 +171,20 @@
 | **虚拟化长会话列表** | 从根上解决"没有虚拟化"这个上游问题 | 需要接管宿主的滚动容器与消息列表渲染，等于重写 `ui-chat`。任何宿主升级都会碎，且与附件、代码块、工具卡片、流式消息的交互面都不可控 |
 
 判断标准只有一条：**收益能否在不引入"不可解释行为"的前提下被证明**。以上五项要么拿不到证据，要么拿了证据就得牺牲可解释性。
+
+## 九、v0.8.0：自重载（把"改了没用"这个坑堵掉）
+
+**问题**：`link:` 安装下，宿主 hmr 监听的是 profile 的 `cordis.patch.yml`，不监听包内部文件。改完 `lib/*.js`，运行中的实例仍是旧代码——这正是本插件在 v0.1.1 → v0.7.0 期间"面板明明改过却看不到"的根因（`/scan` 的 `version` 一直报 0.1.1）。
+
+**通道**：`dsh-plugin/lib/services/loader.js` 暴露给插件的 `loader` 有两个可用面：`entry.update({ disabled })`（fiber dispose，不写盘）与 `loader.create({ name })`（新建条目并启动，内部 `import()` 入口）。组合起来就是原地重载：
+
+```js
+for (const entry of findEntries(loader, "dsh-perf-doctor")) await entry.update({ disabled: true }, false, true);
+const id = await loader.create({ name: "dsh-perf-doctor" });
+```
+
+**证据（2026-11-28 11:00）**：宿主跑 v0.7.0 时 `POST /perf-doctor/api/reload` → 202；4 秒后 `GET /scan` 的 `version` 变成 **0.8.0**（磁盘版本）。⇒ `loader.create()` 重新求值了模块，不是复用 ESM 缓存。`toggles.jsonl` 留下 `{kind:"reload", ok:true, id:"68a0a64f"}`。
+
+**失败面**：`create` 抛错时把刚 disable 的条目 `update({disabled:false})` 恢复，避免"重载失败把插件弄死"。只对本包生效，绝不碰别的插件与 `@deepseek-ai/*`。
+
+**仍然要刷新页面**：client bundle 的注入清单由宿主按请求现场拼装，服务端重载不会换掉浏览器里已加载的 JS。所以正确的使用姿势是：`node scripts/reload.mjs` → 刷新页面。

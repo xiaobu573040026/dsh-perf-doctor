@@ -38,7 +38,7 @@ profile  C:\Users\<你>\.dsh\profiles\desktop
 
 > 嫌疑分是**静态启发式**（体积 + 高频回调数量），作用是把嫌疑排个序，不是定罪。要定罪请用面板里的 20 秒采样。
 
-## 十二个能力，逐个说
+## 十三个能力，逐个说
 
 ### 1. 静态体检（不占运行时开销）
 
@@ -164,6 +164,20 @@ v0.5.0 起还有**一键自动 A/B**：点一下，它自己走完四步——�
 
 取证结果会出现在三处：面板「谁在耗帧」表、`/history` 的 `offenders` 字段、导出报告的「实测证据」段。想关掉就在面板拨掉「卡了自动取证」。
 
+### 13. 改完代码不用重启宿主（v0.8.0）
+
+`link:` 安装的插件，宿主的 hmr **不监听包内部文件**：改了 `lib/*.js`，运行中的实例毫无反应，面板还是旧代码——这一条踩过很多次，从「面板明明改了却看不到」到「新按钮点了没反应」都是它。
+
+所以加了自重载：
+
+```bash
+node scripts/reload.mjs      # 让宿主重新 import 磁盘上的 lib/，并核对版本
+```
+
+它会先 `POST /perf-doctor/api/reload`（插件自己 `disable` 再 `loader.create()`，重新求值 `lib/index.js`）；HTTP 不通时退化成 touch profile 的 `cordis.patch.yml`（宿主 hmr 监听的是它）。面板 A/B 区最后一颗按钮「重载插件（改完代码用）」做同一件事。
+
+实测：宿主从 v0.7.0 重载成 v0.8.0，`/scan` 的 `version` 字段当场变化——说明 `loader.create()` 真的重新求值了模块，不是复用 ESM 缓存。**界面部分仍要刷新页面**（client bundle 由宿主注入，重载只影响服务端半）。
+
 
 ## 实测证据（来自浏览器，不是静态推测）
 
@@ -260,6 +274,7 @@ node bin/doctor.mjs --history --limit 30   # 最近 30 条帧预算快照（来�
 | POST | `/perf-doctor/api/metrics` | 浏览器每 15 秒上报一次帧预算快照（写到 `.state/metrics.jsonl`，4 MB 轮转） |
 | GET | `/perf-doctor/api/history?limit=N` | 最近 N 条帧预算快照，按时间正序（默认 120，最大 500） |
 | GET | `/perf-doctor/api/plugins` | 带浏览器端的插件清单，含 `live` / `disabled` / `toggleable` / `reason` |
+| POST | `/perf-doctor/api/reload` | 让宿主重载本插件（重新 import 磁盘上的 `lib/`），返回 202 |
 | POST | `/perf-doctor/api/toggle` | `{name, enabled}`：实时暂停或恢复一个第三方插件（写 `.state/toggles.jsonl`） |
 | POST | `/perf-doctor/api/compare` | `{kind:"base"|"after", sample}`：A/B 采样落盘（`.state/ab.jsonl`） |
 
@@ -351,10 +366,11 @@ test/            32 个用例（扫描 12 / 路由 10 / 客户端 10）
 ## 开发
 
 ```bash
-node --test        # 61/61
+node --test        # 75/75
 node --check lib/client.js
 node bin/doctor.mjs --dir test/.tmp/profile   # 用 fixture 跑
 node scripts/release.mjs --pack-only          # 彩排：跑测试 + 打包 + 回读清单，不动任何文件
+node scripts/reload.mjs                       # 改完 lib/ 后让宿主重载，不重启
 ```
 
 发布脚本会在打包前把 `package.json` 的版本号同步写进 `lib/client.js` 的 `CLIENT_VERSION`——浏览器端读不到 `package.json`，靠这个字面量才能和宿主侧比对版本。

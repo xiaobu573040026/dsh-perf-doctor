@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { CONFIG_KEYS, PREFIX, mountApi, renderReport, sameOrigin } from "../lib/api.js";
+import { CONFIG_KEYS, PREFIX, mountApi, reloadSelf, renderReport, sameOrigin } from "../lib/api.js";
 
 const HERE = import.meta.dirname;
 const TMP = path.join(HERE, ".tmp-api");
@@ -92,6 +92,7 @@ test("mountApi registers every route and the disposer removes them", () => {
     `${PREFIX}/metrics`,
     `${PREFIX}/plugins`,
     `${PREFIX}/probe`,
+    `${PREFIX}/reload`,
     `${PREFIX}/report`,
     `${PREFIX}/scan`,
     `${PREFIX}/toggle`,
@@ -486,4 +487,58 @@ test("renderReport degrades honestly when there is no evidence yet", () => {
   const md = renderReport(scan, {}, { metrics: [], probes: [], toggles: [], ab: [] });
   assert.match(md, /还没有实测数据/);
   assert.match(md, /还没有成对的基线\/对比采样/);
+});
+
+test("reloadSelf disables this plugin's own entries and mounts a fresh one", async () => {
+  const calls = [];
+  const entries = [
+    { options: { name: "dsh-perf-doctor" }, update: async (patch) => calls.push(["update", patch.disabled]) },
+    { options: { name: "other-plugin" }, update: async () => calls.push(["wrong-entry"]) },
+  ];
+  const loader = {
+    entries: () => entries,
+    create: async (opts) => {
+      calls.push(["create", opts.name]);
+      return "entry-9";
+    },
+  };
+  const r = await reloadSelf(loader);
+  assert.deepEqual(r, { ok: true, id: "entry-9" });
+  assert.deepEqual(calls, [["update", true], ["create", "dsh-perf-doctor"]]);
+});
+
+test("reloadSelf re-enables the entry when mounting fails", async () => {
+  const calls = [];
+  const entry = { options: { name: "dsh-perf-doctor" }, update: async (patch) => calls.push(patch.disabled) };
+  const loader = {
+    entries: () => [entry],
+    create: async () => {
+      throw new Error("import exploded");
+    },
+  };
+  const r = await reloadSelf(loader);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /import exploded/);
+  assert.deepEqual(calls, [true, false]);
+});
+
+test("POST /reload answers 202 and refuses the rest", async () => {
+  const created = [];
+  const entries = [{ options: { name: "dsh-perf-doctor" }, update: async () => {} }];
+  const { routes } = setup({
+    loader: { entries: () => entries, create: async (o) => (created.push(o.name), "id-1") },
+  });
+  const ok = await call({}, routes, "/reload", { method: "POST" });
+  assert.equal(ok.statusCode, 202);
+  assert.equal(JSON.parse(ok.body).reloading, true);
+  const bad = await call({}, routes, "/reload", { method: "GET" });
+  assert.equal(bad.statusCode, 405);
+  const cross = await call({}, routes, "/reload", { method: "POST", headers: { origin: "https://evil.example", host: "127.0.0.1:1" } });
+  assert.equal(cross.statusCode, 403);
+});
+
+test("POST /reload is 503 without a loader", async () => {
+  const { routes } = setup();
+  const res = await call({}, routes, "/reload", { method: "POST" });
+  assert.equal(res.statusCode, 503);
 });

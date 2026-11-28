@@ -18,7 +18,7 @@
 
 ```bash
 node --test                 # 必须全绿
-npm run check               # 五个入口 + 发布脚本语法
+npm run check               # 五个入口 + 发布/重载脚本语法
 node bin/doctor.mjs --json  # 冒烟：能扫出本机插件清单
 ```
 
@@ -27,6 +27,16 @@ node bin/doctor.mjs --json  # 冒烟：能扫出本机插件清单
 1. `package.json` 的 `version` 是否还是上一版（脚本会自己 bump，别手动改）。
 2. `CHANGELOG.md` 顶部有没有留 `## [Unreleased]`（有就说明你忘了归位）。
 3. 新增的配置键是否**同时**写进 `cordis.patch.yml`（带注释）与 README 的配置表——漏一个，用户就找不到。
+
+## 改完代码怎么让它生效（开发时每天都在用）
+
+```bash
+node scripts/reload.mjs
+```
+
+宿主的 hmr 只监听 profile 的 `cordis.patch.yml`，不监听 `link:` 包内部文件，所以改 `lib/*.js` 之后运行中的实例不会变。`reload.mjs` 先 `POST /perf-doctor/api/reload`（插件自己 disable 再 `loader.create()`，重新求值入口模块），HTTP 不通时退化成 touch profile patch。跑完会打印 `versionOnDisk` / `versionLoadedAfter`，两个不一样就是没生效。
+
+界面（client bundle）仍需刷新页面，重载只影响服务端半。
 
 ## 一键发布
 
