@@ -454,6 +454,8 @@ test("renderReport folds live evidence into the markdown", () => {
         sources: [{ name: "alpha", ms: 12 }],
         media: { images: 4, videos: 1 },
         degrade: { level: 1, fps: 30 },
+        offenders: [{ name: "alpha", kind: "setInterval", ms: 41.2, calls: 120 }],
+        autoSampleAt: "2026-11-28T00:00:30.000Z",
       },
     ],
     probes: [{ note: "turnSelector=[data-chat-turn] cv=240 turns=135" }],
@@ -468,6 +470,8 @@ test("renderReport folds live evidence into the markdown", () => {
   assert.match(md, /媒体懒加载已处理：图片 4、视频 1/);
   assert.match(md, /A\/B：帧率 \+12、最低帧 \+10、卡顿帧 -8/);
   assert.match(md, /暂停 alpha/);
+  assert.match(md, /卡顿取样归因：`alpha` 41\.2ms×120/);
+  assert.match(md, /最近一次自动取证：2026-11-28T00:00:30\.000Z/);
 });
 
 test("renderReport degrades honestly when there is no evidence yet", () => {

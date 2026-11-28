@@ -478,3 +478,35 @@ test("the panel tells the user to restart when the host half is older", () => {
   const text2 = textOf(registered[0].component().type());
   assert.doesNotMatch(text2, /宿主侧还是/, "版本一致时不该再提示");
 });
+
+test("auto-sample fires on a frame-rate collapse and then backs off", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const { store, maybeAutoSample } = exports.__internals;
+  store.cfg = { ...store.cfg, autoSample: true };
+  store.sampler = null;
+  store.autoSampleAt = 0;
+
+  assert.equal(maybeAutoSample(60, 45), false, "帧率正常时不该采样");
+  assert.equal(store.sampler, null);
+
+  assert.equal(maybeAutoSample(20, 45), true, "掉帧时应该自动开始采样");
+  assert.ok(store.sampler, "采样器应当已经挂上");
+  const first = store.autoSampleAt;
+  assert.ok(first > 0);
+
+  store.sampler = null; // 采样窗口结束
+  assert.equal(maybeAutoSample(20, 45), false, "5 分钟内不重复采样");
+  assert.equal(store.autoSampleAt, first);
+});
+
+test("auto-sample respects the off switch", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const { store, maybeAutoSample } = exports.__internals;
+  store.cfg = { ...store.cfg, autoSample: false };
+  store.sampler = null;
+  store.autoSampleAt = 0;
+  assert.equal(maybeAutoSample(10, 45), false);
+  assert.equal(store.sampler, null);
+});
