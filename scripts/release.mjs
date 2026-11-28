@@ -240,17 +240,32 @@ if (tagExists) {
 }
 
 // ── 7. 推送（HTTP/1.1 + 重试） ────────────────────────────────────────────
-// With GH_TOKEN set we push through a one-shot credential helper, so no token
-// is ever written into .git/config or the remote URL.
-const credArgs = process.env.GH_TOKEN
+// Token resolution, in order: GH_TOKEN (CI / one-shot shell), the device-flow
+// token this workspace keeps for its own tooling, then whatever git's credential
+// manager already has. The device-flow file matters because GCM silently loses
+// its github.com entry and then every push dies with "could not read Username".
+function deviceToken() {
+  const p = path.join(ROOT, "..", "tools", ".secrets", "token.json");
+  try {
+    const j = JSON.parse(fs.readFileSync(p, "utf8"));
+    return j.token || j.access_token || "";
+  } catch {
+    return "";
+  }
+}
+const pushToken = process.env.GH_TOKEN || deviceToken();
+// With a token we push through a one-shot credential helper, so no token is ever
+// written into .git/config or the remote URL.
+const credArgs = pushToken
   ? ["-c", 'credential.helper=!f(){ echo username=x-access-token; echo password="$GH_TOKEN"; };f']
   : [];
+const pushEnv = pushToken ? { ...process.env, GH_TOKEN: pushToken } : process.env;
 if (!skipPush) {
   const pushArgs = [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", "HEAD:main", tag];
   let pushed = false;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     try {
-      run("git", pushArgs, { stdio: ["ignore", "pipe", "inherit"] });
+      run("git", pushArgs, { stdio: ["ignore", "pipe", "inherit"], env: pushEnv });
       pushed = true;
       break;
     } catch (e) {
@@ -282,7 +297,7 @@ const m = /github\.com[/:]([^/]+)\/([^/.]+)/.exec(repoUrl);
 // GH_TOKEN (device flow / CI) wins; GCM is the fallback for an already signed-in
 // machine. An explicit GH_TOKEN also allows --no-push runs to still publish the
 // Release for a commit that was pushed earlier (retry after a network failure).
-const token = process.env.GH_TOKEN || (skipPush ? "" : gcmToken());
+const token = pushToken || (skipPush ? "" : gcmToken());
 let releaseUrl = null;
 let assetUrl = null;
 if (m && token) {
