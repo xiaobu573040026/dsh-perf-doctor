@@ -91,7 +91,7 @@ if (fs.existsSync(path.join(ROOT, "test"))) {
     throw new Error("测试未全绿，已中止发布");
   }
 }
-const entries = ["lib/index.js", "lib/scan.js", "lib/api.js", "lib/client.js", "lib/changelog.js", "bin/doctor.mjs"].filter((p) =>
+const entries = ["lib/index.js", "lib/scan.js", "lib/api.js", "lib/client.js", "lib/changelog.js", "lib/lastrun.js", "bin/doctor.mjs"].filter((p) =>
   fs.existsSync(path.join(ROOT, p)),
 );
 for (const entry of entries) run(process.execPath, ["--check", entry]);

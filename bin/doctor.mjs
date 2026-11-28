@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultProfileDir, scanProfile } from "../lib/scan.js";
 import { renderReport } from "../lib/api.js";
+import { lastApplyVersion } from "../lib/lastrun.js";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
@@ -116,6 +117,25 @@ console.log(`profile  ${scan.profileDir}`);
 console.log(
   `概况     ${scan.totals.withClient} 个带浏览器端的插件 / 常驻 ${Math.round(scan.totals.clientBytes / 1024)} KB / 前两名占 ${scan.concentration}%`,
 );
+const pkgVersion = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")).version || "";
+  } catch {
+    return "";
+  }
+})();
+let loadedVersion = "";
+try {
+  loadedVersion = lastApplyVersion(fs.readFileSync(path.join(stateDir, "events.jsonl"), "utf8"));
+} catch {
+  /* 宿主还没加载过插件 */
+}
+if (loadedVersion && pkgVersion && loadedVersion !== pkgVersion) {
+  // hmr never re-reads a linked package: say it here so a stale host instance is
+  // never mistaken for a broken feature.
+  console.log("");
+  console.log(`⚠  宿主最近加载的是 v${loadedVersion}，磁盘上是 v${pkgVersion} —— 重启 DeepSeekRuntime 后新代码才生效。`);
+}
 if (scan.totals.missing.length) {
   console.log(`宿主内置 ${scan.totals.missing.length} 个（不在 node_modules）：${scan.totals.missing.join(", ")}`);
 }
