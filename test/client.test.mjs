@@ -58,7 +58,9 @@ function boot(counts = {}) {
       return byId.get(id) || null;
     },
     querySelectorAll(sel) {
-      const n = counts[sel] || 0;
+      const v = counts[sel];
+      if (Array.isArray(v)) return v;
+      const n = v || 0;
       if (!n) return [];
       return new Array(n).fill(null).map(() => ({ getBoundingClientRect: () => ({ height: 200 }) }));
     },
@@ -356,4 +358,55 @@ test("setDegrade only ever makes the CSS cheaper and never touches host JS", () 
   exports.setDegrade(0, 60);
   const back = exports.buildCss({ lazyTurns: true, pauseHidden: true, calmScroll: true });
   assert.equal(/contain: layout style paint/.test(back), false, "recovery drops the extra cost");
+});
+
+function fakeMedia(tag, attrs = {}) {
+  const el = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    setAttribute(k, v) {
+      el.attrs[k] = String(v);
+    },
+    getAttribute(k) {
+      return Object.prototype.hasOwnProperty.call(el.attrs, k) ? el.attrs[k] : null;
+    },
+  };
+  return el;
+}
+
+test("lazyMedia tags images and videos once, and never re-counts a stale node", () => {
+  const MEDIA_SEL = "img:not([data-dpd-media]), video:not([data-dpd-media])";
+  const img = fakeMedia("img");
+  const vid = fakeMedia("video");
+  const sb = boot({ [MEDIA_SEL]: [img, vid] });
+  const internals = sb.__entry.factory(req(sb)).__internals;
+
+  const out = internals.lazyMedia();
+  // vm realms have their own Object.prototype, so compare fields not objects.
+  assert.equal(out.images, 1);
+  assert.equal(out.videos, 1);
+  assert.equal(img.getAttribute("loading"), "lazy");
+  assert.equal(img.getAttribute("decoding"), "async");
+  assert.equal(vid.getAttribute("preload"), "metadata");
+  assert.equal(img.getAttribute("data-dpd-media"), "1");
+  assert.equal(vid.getAttribute("data-dpd-media"), "1");
+
+  const again = internals.lazyMedia();
+  assert.equal(again.images, 0, "tagged nodes are skipped even in a stale list");
+  assert.equal(again.videos, 0);
+  assert.equal(internals.store.media.images, 1);
+  assert.equal(internals.store.media.videos, 1);
+});
+
+test("lazyMedia keeps an author's explicit loading/preload attributes", () => {
+  const MEDIA_SEL = "img:not([data-dpd-media]), video:not([data-dpd-media])";
+  const eager = fakeMedia("img", { loading: "eager" });
+  const autoplay = fakeMedia("video", { preload: "auto" });
+  const sb = boot({ [MEDIA_SEL]: [eager, autoplay] });
+  const internals = sb.__entry.factory(req(sb)).__internals;
+
+  internals.lazyMedia();
+  assert.equal(eager.getAttribute("loading"), "eager");
+  assert.equal(autoplay.getAttribute("preload"), "auto");
+  assert.equal(eager.getAttribute("decoding"), "async", "decoding has no author intent to respect");
 });

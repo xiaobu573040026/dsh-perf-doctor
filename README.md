@@ -38,7 +38,7 @@ profile  C:\Users\<你>\.dsh\profiles\desktop
 
 > 嫌疑分是**静态启发式**（体积 + 高频回调数量），作用是把嫌疑排个序，不是定罪。要定罪请用面板里的 20 秒采样。
 
-## 十个能力，逐个说
+## 十一个能力，逐个说
 
 ### 1. 静态体检（不占运行时开销）
 
@@ -140,6 +140,17 @@ longtask              91.0 ms   longtask
 
 看趋势比看瞬时值有用：偶发一次 40fps 不用管，连续半小时缓慢下滑才是真的漏（DOM 只增不减、某个观察器越挂越多）。
 
+### 11. 媒体懒加载与报告导出（v0.4.0）
+
+长会话里的图片和视频是隐性开销：一张 4MB 截图解码要几十毫秒，十张就是一次明显卡顿。默认开启的媒体懒加载会给新出现的 `img` 补上 `loading="lazy"` + `decoding="async"`、给 `video` 补上 `preload="metadata"`，让浏览器把解码推迟到真的进入视口。
+
+两个刻意的设计：
+
+- **不用 IntersectionObserver**。观察器要在每张图上挂一遍，本身就有成本；原生 `loading="lazy"` 就是浏览器自带的懒加载，效果更好、开销为零。
+- **只处理未打标的节点**。每 4 秒扫一次 `img:not([data-dpd-media])`，已处理的下一轮直接不在结果里，所以常驻开销随未处理数量下降而趋零；作者自己写了 `loading="eager"` / `preload="auto"` 的会被保留，不会被强行改掉。
+
+面板顶部新增「导出报告」：把宿主侧的 Markdown 报告下载成 `dsh-perf-report-<日期>.md`，可以直接丢给 AI 让它按建议改配置，或者贴进 issue。当前环境不支持 Blob 下载时会退化成新标签页打开。
+
 ## 安装
 
 ### 方式一：从 GitHub（推荐）
@@ -218,6 +229,7 @@ node bin/doctor.mjs --history --limit 30   # 最近 30 条帧预算快照（来�
 | `pauseHidden` | `true` | 切到后台时暂停动画与过渡 |
 | `calmScroll` | `true` | 滚动容器 `overscroll-behavior: contain` |
 | `autoDegrade` | `true` | 帧率持续偏低时自动提高省渲染强度（只会更省） |
+| `lazyMedia` | `true` | 媒体懒加载：给 `img` 加 `loading=lazy`/`decoding=async`，给 `video` 加 `preload=metadata` |
 | `degradeBelow` | `45` | 降级阈值 fps：低于「阈值 − 8」连续 3 秒升一级，高于阈值连续 6 秒退一级 |
 | `intrinsicMin` | `160` | 占位高度下限（px） |
 | `intrinsicMax` | `900` | 占位高度上限（px） |

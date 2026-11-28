@@ -2,6 +2,20 @@
 
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。0.x 阶段 minor 版本可能包含行为变更，升级前请看一眼这里。
 
+## [0.4.0] — 2026-11-28
+
+### 新增
+
+- **媒体懒加载**（`lazyMedia`，默认开）：给新出现的 `img` 补 `loading="lazy"` + `decoding="async"`，给 `video` 补 `preload="metadata"`。不用 IntersectionObserver——原生懒加载效果更好、零常驻开销；每 4 秒只扫未打标的节点，作者手写的 `loading="eager"` / `preload="auto"` 会被保留。
+- **面板「导出报告」**：把 Markdown 报告下载成 `dsh-perf-report-<日期>.md`，可直接喂给 AI 或贴进 issue；环境不支持 Blob 下载时退化为新标签页打开。
+- 面板遥测区新增一行「媒体懒加载：图片 N · 视频 N」，作为这条链路真的跑起来的证据。
+- 新增配置键 `lazyMedia`（`cordis.patch.yml`、`CONFIG_KEYS`、面板开关同步）。
+
+### 说明
+
+- 本版不改任何宿主行为，仍然只在浏览器运行时做 CSS 打标与属性补全。
+- 测试 53/53。
+
 ## [0.3.0] — 2026-11-28
 
 ### 新增

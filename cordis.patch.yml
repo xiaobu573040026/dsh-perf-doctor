@@ -11,6 +11,7 @@
         pauseHidden: true      # 切到后台时暂停动画与过渡
         calmScroll: true       # 滚动容器 overscroll-behavior: contain
         autoDegrade: true      # 帧率持续低于阈值时自动提高省渲染强度（只会更省，不改宿主 JS）
+        lazyMedia: true        # 媒体懒加载：img 加 loading=lazy/decoding=async，video 加 preload=metadata
         degradeBelow: 45       # 降级阈值 fps：连续 3 秒低于 (阈值-8) 就升一级，连续 6 秒高于阈值就退一级
         intrinsicMin: 160      # 占位高度下限（px），太小的消息不留白
         intrinsicMax: 900      # 占位高度上限（px），避免超长回答把滚动条撑飞
