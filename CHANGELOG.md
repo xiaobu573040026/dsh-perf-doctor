@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-11-28
+
+- CHANGELOG 恢复“新版本在最上”：插入逻辑抽成 lib/changelog.js 并补 6 个测试；释放 push 凭据顺序（GH_TOKEN → .secrets/token.json → GCM）
+
 ## [0.5.1] — 2026-11-28
 
 - 面板自证版本不一致：界面版本与宿主实例版本不同时直接提示重启，避免新按钮点了没反应；发布脚本自动同步 CLIENT_VERSION
