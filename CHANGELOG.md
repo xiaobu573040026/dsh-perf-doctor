@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-11-28
+
+- CLI 会比对宿主实际加载的版本与磁盘版本，宿主还是旧实例时直接 ⚠ 提示；新增 lib/lastrun.js 与 3 个测试；修 CHANGELOG 插入顺序
+
 ## [0.5.2] — 2026-11-28
 
 - CHANGELOG 恢复“新版本在最上”：插入逻辑抽成 lib/changelog.js 并补 6 个测试；释放 push 凭据顺序（GH_TOKEN → .secrets/token.json → GCM）
