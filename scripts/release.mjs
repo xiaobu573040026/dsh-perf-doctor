@@ -105,6 +105,19 @@ pkg.version = version;
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
 log(`version → ${version}`);
 
+// The browser bundle cannot read package.json, so its own version literal is
+// stamped here. Without it the panel cannot tell "new bundle + old host half"
+// (which happens whenever the user updates without restarting) from a real bug.
+const clientPath = path.join(ROOT, "lib", "client.js");
+if (fs.existsSync(clientPath)) {
+  const src = fs.readFileSync(clientPath, "utf8");
+  const next = src.replace(/var CLIENT_VERSION = "[^"]*";/, `var CLIENT_VERSION = "${version}";`);
+  if (next !== src) {
+    fs.writeFileSync(clientPath, next, "utf8");
+    log(`client bundle 版本戳 → ${version}`);
+  }
+}
+
 // ── 3. CHANGELOG ──────────────────────────────────────────────────────────
 const changelogPath = path.join(ROOT, "CHANGELOG.md");
 let changelog = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, "utf8") : "# Changelog\n";

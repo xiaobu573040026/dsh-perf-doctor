@@ -184,13 +184,26 @@ v0.5.0 起还有**一键自动 A/B**：点一下，它自己走完四步——�
 dsh plugin --profile desktop add github:xiaobu573040026/dsh-perf-doctor
 ```
 
-### 方式二：本地目录（改代码立刻生效）
+### 方式二：本地目录
 
 ```bash
 dsh plugin --profile desktop add link:D:/Repos/dsh-perf-doctor
 ```
 
-`link:` 会在 profile 的 `node_modules` 里建一个目录联接指向源码目录，改完刷新页面就行。`file:` 是**拷贝**，改了源码不会同步，别用。
+`link:` 会在 profile 的 `node_modules` 里建一个目录联接指向源码目录，改完**重启 DeepSeekRuntime** 才生效（见下方「改了代码为什么没生效」）。`file:` 是**拷贝**，改了源码不会同步，别用。
+
+### 改了代码为什么没生效
+
+宿主的热重载（cordis hmr）跟的是 profile 里的 `cordis.patch.yml`，**不监听 `link:` 包内部的源文件**。所以：
+
+| 改了什么 | 怎么生效 |
+|---|---|
+| 配置项（`cordis.patch.yml` 里的 config） | 热重载，几秒 |
+| 浏览器侧 `lib/client.js` | 刷新页面 |
+| 宿主侧 `lib/index.js` / `api.js` / `scan.js` | **必须重启 DeepSeekRuntime** |
+| 新增 HTTP 路由 | 必须重启（路由表在进程启动时建立） |
+
+没法只重启插件：ESM 模块缓存不会因为 fiber 重建而失效。面板顶部有版本一致性检查——界面版本和宿主实例版本不一致时会直接提示你重启，不用猜为什么新按钮点了没反应。
 
 ### 方式三：手动
 
@@ -330,10 +343,13 @@ test/            32 个用例（扫描 12 / 路由 10 / 客户端 10）
 ## 开发
 
 ```bash
-node --test        # 32/32
+node --test        # 61/61
 node --check lib/client.js
 node bin/doctor.mjs --dir test/.tmp/profile   # 用 fixture 跑
+node scripts/release.mjs --pack-only          # 彩排：跑测试 + 打包 + 回读清单，不动任何文件
 ```
+
+发布脚本会在打包前把 `package.json` 的版本号同步写进 `lib/client.js` 的 `CLIENT_VERSION`——浏览器端读不到 `package.json`，靠这个字面量才能和宿主侧比对版本。
 
 ## License
 

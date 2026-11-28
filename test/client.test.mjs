@@ -452,3 +452,29 @@ test("the panel offers one-click A/B plus a restore button", () => {
   assert.match(text, /自动 A\/B/);
   assert.match(text, /恢复原设置/);
 });
+
+test("versionMismatch flags a stale host half but stays quiet for dev builds", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const mismatch = exports.__internals.versionMismatch;
+  assert.strictEqual(mismatch({ version: exports.__internals.CLIENT_VERSION }), false);
+  assert.strictEqual(mismatch({ version: "0.0.1" }), true);
+  assert.strictEqual(mismatch({}), false, "没有版本信息时不该乱报警");
+  assert.strictEqual(mismatch(null), false);
+});
+
+test("the panel tells the user to restart when the host half is older", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const store = exports.__internals.store;
+  store.scan = { ...(store.scan || {}), version: "0.0.1" };
+  const { ctx, registered } = makeCtx(sb);
+  exports.apply(ctx);
+  const text = textOf(registered[0].component().type());
+  assert.match(text, /宿主侧还是 v0\.0\.1/);
+  assert.match(text, /重启/, "必须明确告诉用户要重启");
+
+  store.scan = { ...store.scan, version: exports.__internals.CLIENT_VERSION };
+  const text2 = textOf(registered[0].component().type());
+  assert.doesNotMatch(text2, /宿主侧还是/, "版本一致时不该再提示");
+});
