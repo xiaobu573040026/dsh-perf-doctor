@@ -266,9 +266,10 @@ function gcmToken() {
 }
 const repoUrl = (pkg.repository && (pkg.repository.url || pkg.repository)) || "";
 const m = /github\.com[/:]([^/]+)\/([^/.]+)/.exec(repoUrl);
-// GH_TOKEN (device-flow / CI) wins; Git Credential Manager is the fallback for
-// a machine where you already signed in interactively.
-const token = skipPush ? "" : process.env.GH_TOKEN || gcmToken();
+// GH_TOKEN (device flow / CI) wins; GCM is the fallback for an already signed-in
+// machine. An explicit GH_TOKEN also allows --no-push runs to still publish the
+// Release for a commit that was pushed earlier (retry after a network failure).
+const token = process.env.GH_TOKEN || (skipPush ? "" : gcmToken());
 let releaseUrl = null;
 let assetUrl = null;
 if (m && token) {
