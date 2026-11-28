@@ -275,17 +275,39 @@ let assetUrl = null;
 if (m && token) {
   const [, owner, repo] = m;
   const H = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "release-script", "Content-Type": "application/json; charset=utf-8" };
-  const create = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases`, {
-    method: "POST",
-    headers: H,
-    body: JSON.stringify({ tag_name: tag, target_commitish: "main", name: `${tag} — ${notes}`, body: `- ${notes}\n\n完整变更见 [CHANGELOG.md](https://github.com/${owner}/${repo}/blob/main/CHANGELOG.md)。`, draft: false, prerelease: false }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!create.ok) throw new Error(`创建 Release 失败：${create.status} ${await create.text()}`);
-  const rel = await create.json();
-  releaseUrl = rel.html_url;
-  log(`Release 已创建：${releaseUrl}`);
+  const api = `https://api.github.com/repos/${owner}/${repo}`;
+  // Idempotent: a retry after a network failure must reuse the existing release
+  // instead of failing with 422, and must replace (not duplicate) the asset.
+  const existing = await fetch(`${api}/releases/tags/${tag}`, { headers: H, signal: AbortSignal.timeout(20000) });
+  let rel;
+  if (existing.ok) {
+    rel = await existing.json();
+    releaseUrl = rel.html_url;
+    log(`Release 已存在，复用：${releaseUrl}`);
+  } else {
+    const create = await fetch(`${api}/releases`, {
+      method: "POST",
+      headers: H,
+      body: JSON.stringify({ tag_name: tag, target_commitish: "main", name: `${tag} — ${notes}`, body: `- ${notes}\n\n完整变更见 [CHANGELOG.md](https://github.com/${owner}/${repo}/blob/main/CHANGELOG.md)。`, draft: false, prerelease: false }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!create.ok) throw new Error(`创建 Release 失败：${create.status} ${await create.text()}`);
+    rel = await create.json();
+    releaseUrl = rel.html_url;
+    log(`Release 已创建：${releaseUrl}`);
+  }
 
+  const old = await fetch(`${api}/releases/${rel.id}/assets`, { headers: H, signal: AbortSignal.timeout(20000) });
+  if (old.ok) {
+    for (const a of await old.json()) {
+      if (a.name === zipName) {
+        await fetch(`${api}/releases/assets/${a.id}`, { method: "DELETE", headers: H, signal: AbortSignal.timeout(20000) });
+        log(`已删除同名旧资产 ${a.name}`);
+      }
+    }
+  }
+
+  const zipBytes = packed.bytes;
   const upload = await fetch(`https://uploads.github.com/repos/${owner}/${repo}/releases/${rel.id}/assets?name=${encodeURIComponent(zipName)}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/zip", "User-Agent": "release-script", "Content-Length": String(zipBytes) },
