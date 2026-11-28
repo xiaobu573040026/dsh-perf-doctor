@@ -38,6 +38,7 @@ const opt = (name, fallback = null) => {
 const flag = (name) => argv.includes(`--${name}`);
 
 const dryRun = flag("dry-run");
+const packOnly = flag("pack-only");
 const skipPush = flag("no-push");
 const bump = opt("bump");
 const explicit = opt("version");
@@ -58,7 +59,7 @@ function nextVersion() {
   throw new Error(`未知的 --bump 值：${bump}`);
 }
 
-const version = nextVersion();
+const version = packOnly ? pkg.version : nextVersion();
 const tag = `v${version}`;
 const zipName = `${pkg.name}-${tag}.zip`;
 const zipPath = path.join(ROOT, "releases", zipName);
@@ -123,16 +124,67 @@ if (!changelog.includes(`## [${version}]`)) {
 }
 
 // ── 4. 打包 ───────────────────────────────────────────────────────────────
+function pack() {
+  fs.mkdirSync(path.dirname(zipPath), { recursive: true });
+  if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+  run("tar", [
+    "-a", "-c", "-f", zipPath,
+    "--exclude=.git", "--exclude=node_modules", "--exclude=vendor",
+    "--exclude=.state", "--exclude=releases", "--exclude=*.zip",
+    "-C", path.dirname(ROOT), path.basename(ROOT),
+  ]);
+  const bytes = fs.statSync(zipPath).size;
+  log(`打包 ${zipName}（${(bytes / 1024).toFixed(1)} KB）`);
+  return { bytes, zipPath };
+}
+
+// Dry-run proves the artifact can be produced WITHOUT touching the tree:
+// --pack-only runs tests + syntax + tar, then stops before any write to
+// package.json / CHANGELOG / git. Use it to rehearse a release.
+if (packOnly) {
+  const { bytes } = pack();
+  let listing = [];
+  try {
+    listing = String(
+      execFileSync("tar", ["-t", "-f", zipPath], { encoding: "utf8", cwd: ROOT }),
+    )
+      .split(/\r?\n/)
+      .filter(Boolean);
+  } catch (e) {
+    listing = [`<listing failed: ${e.message}>`];
+  }
+  const leaked = listing.filter((p) => /(^|\/)(\.state|\.git|node_modules|releases)(\/|$)/.test(p) || p.endsWith(".zip"));
+  let dirty = [];
+  try {
+    dirty = String(execFileSync("git", ["status", "--porcelain"], { encoding: "utf8", cwd: ROOT }))
+      .split(/\r?\n/)
+      .filter((l) => l.trim() && !/^\?\? releases\//.test(l.trim()));
+  } catch {
+    dirty = ["<git status failed>"];
+  }
+  console.log(
+    JSON.stringify(
+      {
+        stage: "pack-only",
+        name: pkg.name,
+        version: pkg.version,
+        zip: path.relative(ROOT, zipPath),
+        bytes,
+        entries: listing.length,
+        leaked,
+        treeUntouched: dirty.length === 0,
+        dirty,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(leaked.length || dirty.length ? 1 : 0);
+}
+
 fs.mkdirSync(path.dirname(zipPath), { recursive: true });
-if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
-run("tar", [
-  "-a", "-c", "-f", zipPath,
-  "--exclude=.git", "--exclude=node_modules", "--exclude=vendor",
-  "--exclude=.state", "--exclude=releases", "--exclude=*.zip",
-  "-C", path.dirname(ROOT), path.basename(ROOT),
-]);
-const zipBytes = fs.statSync(zipPath).size;
-log(`打包 ${zipName}（${(zipBytes / 1024).toFixed(1)} KB）`);
+const packed = pack();
+log(`zip 大小 ${(packed.bytes / 1024).toFixed(1)} KB`);
 
 // ── 5/6. 提交与打标 ───────────────────────────────────────────────────────
 // 身份：优先 git config（仓库级会覆盖全局），其次环境变量，最后 bot 占位。
