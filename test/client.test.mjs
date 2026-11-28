@@ -433,3 +433,22 @@ test("turning a feature off really clears its timer", () => {
   assert.ok(store.mediaTimer, "重新打开后 media timer 应该回来");
   assert.ok(store.degradeTimer, "重新打开后降级判定应该回来");
 });
+
+function textOf(node) {
+  if (node == null) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(" ");
+  const kids = node.props && node.props.children != null ? node.props.children : node.children;
+  return kids == null ? "" : textOf(kids);
+}
+
+test("the panel offers one-click A/B plus a restore button", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const { ctx, registered } = makeCtx(sb);
+  exports.apply(ctx);
+  const text = textOf(registered[0].component().type());
+  assert.match(text, /A\/B/);
+  assert.match(text, /自动 A\/B/);
+  assert.match(text, /恢复原设置/);
+});
