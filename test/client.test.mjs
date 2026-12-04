@@ -233,6 +233,19 @@ test("pluginOfStack names the plugin that owns a frame", () => {
   assert.equal(pluginOfStack("Error\n    at f (app.js:1:1)"), "host-or-inline");
 });
 
+test("pluginOfStack skips this plugin's own wrapper frames", () => {
+  const sb = boot();
+  const exports = sb.__entry.factory(req(sb));
+  const { pluginOfStack } = exports.__internals;
+  const selfFirst =
+    "Error\n" +
+    "    at wrapped (file:///C:/p/node_modules/dsh-perf-doctor/lib/client.js:402:11)\n" +
+    "    at tick (file:///C:/p/node_modules/dsh-mnemon/lib/client.js:88:5)\n";
+  assert.equal(pluginOfStack(selfFirst), "dsh-mnemon", "自己的包装帧必须让位给真正的调用方");
+  const onlySelf = "Error\n    at wrapped (file:///C:/p/node_modules/dsh-perf-doctor/lib/client.js:402:11)\n";
+  assert.equal(pluginOfStack(onlySelf), "self-overhead");
+});
+
 test("the sampler patches the timers and restores them on stop", () => {
   const sb = boot();
   const exports = sb.__entry.factory(req(sb));

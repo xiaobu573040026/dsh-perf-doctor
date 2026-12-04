@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-05
+
+- 修归因把账记到自己头上：`pluginOfStack` 先命中本插件的包装帧，导致 55 次 rAF 累计 1824ms 全被算成「dsh-perf-doctor 最贵」。现在跳过自身帧，只认真正的调用方，全栈都是自己时记为 self-overhead
+- 栈采样节流：`new Error().stack` 本身要几毫秒，改成「慢调用 + 每 200ms 最多一次」，阈值 1.5ms → 3ms；采样期不再自己拖慢页面
+- 修 `autoSampleAt` 用 `performance.now()` 时间基却按 ISO 解释，报告里显示成 1970 年
+- 新增 `POST /perf-doctor/api/sample` 与 `GET /perf-doctor/api/ping`：终端可以远程要求浏览器采一段样（客户端 10 秒轮询一次，只读一个 token），不必让用户点按钮
+
 ## [0.8.0] — 2026-11-28
 
 - 自重载：新增 POST /perf-doctor/api/reload 与 scripts/reload.mjs，改完 lib/ 后让宿主重新 import 磁盘代码，不必重启 DeepSeekRuntime；面板 A/B 区加「重载插件」按钮；失败自动回滚，只对本包生效
