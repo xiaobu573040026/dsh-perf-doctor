@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-12
+
+- 新增宿主侧探针：包一层 `sessionController.list`，只在外面记耗时/行数/键数/粗估字节（每 10 次调用才采样一次序列化，避免探针自己变成卡顿源）；订阅 `session/event`、`session/follow`、`job/list`、`agent/status` 算事件速率；每 60 秒采 `process.memoryUsage()`。新增 `GET /perf-doctor/api/host`，面板新增「宿主」卡片。实测本机宿主 **RSS 1.58 GB / heapUsed 1.48 GB**
+- 修 reload 后 list 包装丢失：旧实现把标记挂在函数上，新 fiber 拒绝叠加、旧 fiber 的 `dispose` 又把包装拆掉，于是 `/host` 永远 `installed:false`。改为归属挂在 controller 的 Symbol 上：新 fiber 重绑（rebind）而非叠加，陈旧 dispose 发现归属不是自己就什么都不做。加了回归测试
+- 修正 v0.8.0 的错误结论：`loader.create()` **不会**重读磁盘文件。`/scan` 的 `version` 读的是 `package.json`，v0.8.0 把「version 变了」当成「模块重新求值」是误判。宿主侧 `lib/*.js` 的改动必须重启 DSH，README 与 `scripts/reload.mjs` 的措辞一并改正
+- 删掉 holder 上多余的 WeakMap 缓存层（Symbol 已是唯一真相），`hostProbe` 的计时改用 `performance.now()`
+
 ## [0.8.1] — 2026-12-05
 
 - 修归因把账记到自己头上：`pluginOfStack` 先命中本插件的包装帧，导致 55 次 rAF 累计 1824ms 全被算成「dsh-perf-doctor 最贵」。现在跳过自身帧，只认真正的调用方，全栈都是自己时记为 self-overhead

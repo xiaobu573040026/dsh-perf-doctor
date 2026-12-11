@@ -91,7 +91,7 @@ if (fs.existsSync(path.join(ROOT, "test"))) {
     throw new Error("测试未全绿，已中止发布");
   }
 }
-const entries = ["lib/index.js", "lib/scan.js", "lib/api.js", "lib/client.js", "lib/changelog.js", "lib/lastrun.js", "bin/doctor.mjs"].filter((p) =>
+const entries = ["lib/index.js", "lib/scan.js", "lib/host.js", "lib/api.js", "lib/client.js", "lib/changelog.js", "lib/lastrun.js", "bin/doctor.mjs"].filter((p) =>
   fs.existsSync(path.join(ROOT, p)),
 );
 for (const entry of entries) run(process.execPath, ["--check", entry]);
@@ -134,11 +134,14 @@ if (changelog !== before) {
 function pack() {
   fs.mkdirSync(path.dirname(zipPath), { recursive: true });
   if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+  // GNU tar (git-bash) reads the colon in "C:\\..." as a remote host and tries
+  // to reach host "C" — hence --force-local, plus a relative -f and -C so no
+  // drive letter ever appears in an argument tar parses specially.
   run("tar", [
-    "-a", "-c", "-f", zipPath,
+    "--force-local", "-a", "-c", "-f", path.relative(ROOT, zipPath),
     "--exclude=.git", "--exclude=node_modules", "--exclude=vendor",
     "--exclude=.state", "--exclude=releases", "--exclude=*.zip",
-    "-C", path.dirname(ROOT), path.basename(ROOT),
+    "-C", "..", path.basename(ROOT),
   ]);
   const bytes = fs.statSync(zipPath).size;
   log(`打包 ${zipName}（${(bytes / 1024).toFixed(1)} KB）`);

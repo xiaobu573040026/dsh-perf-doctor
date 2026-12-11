@@ -38,7 +38,7 @@ profile  C:\Users\<你>\.dsh\profiles\desktop
 
 > 嫌疑分是**静态启发式**（体积 + 高频回调数量），作用是把嫌疑排个序，不是定罪。要定罪请用面板里的 20 秒采样。
 
-## 十三个能力，逐个说
+## 十四个能力，逐个说
 
 ### 1. 静态体检（不占运行时开销）
 
@@ -164,20 +164,41 @@ v0.5.0 起还有**一键自动 A/B**：点一下，它自己走完四步——�
 
 取证结果会出现在三处：面板「谁在耗帧」表、`/history` 的 `offenders` 字段、导出报告的「实测证据」段。想关掉就在面板拨掉「卡了自动取证」。
 
-### 13. 改完代码不用重启宿主（v0.8.0）
+### 13. 重载与重启的分界线（v0.8.0 引入，v0.9.0 修正口径）
 
-`link:` 安装的插件，宿主的 hmr **不监听包内部文件**：改了 `lib/*.js`，运行中的实例毫无反应，面板还是旧代码——这一条踩过很多次，从「面板明明改了却看不到」到「新按钮点了没反应」都是它。
-
-所以加了自重载：
+`link:` 安装的插件，宿主 hmr 只跟 `cordis.patch.yml`，**不监听包内部文件**：改了 `lib/*.js`，运行中的实例毫无反应。「面板明明改了却看不到」「新按钮点了没反应」都是它。
 
 ```bash
-node scripts/reload.mjs      # 让宿主重新 import 磁盘上的 lib/，并核对版本
+node scripts/reload.mjs      # 重建插件实例、重跑 apply，并核对版本
 ```
 
-它会先 `POST /perf-doctor/api/reload`（插件自己 `disable` 再 `loader.create()`，重新求值 `lib/index.js`）；HTTP 不通时退化成 touch profile 的 `cordis.patch.yml`（宿主 hmr 监听的是它）。面板 A/B 区最后一颗按钮「重载插件（改完代码用）」做同一件事。
+它会先 `POST /perf-doctor/api/reload`（插件自己 `disable` 再 `loader.create()`，重建 fiber、重跑 `apply()`）；HTTP 不通时退化成 touch profile 的 `cordis.patch.yml`（宿主 hmr 监听的是它）。面板 A/B 区最后一颗按钮做同一件事。
 
-实测：宿主从 v0.7.0 重载成 v0.8.0，`/scan` 的 `version` 字段当场变化——说明 `loader.create()` 真的重新求值了模块，不是复用 ESM 缓存。**界面部分仍要刷新页面**（client bundle 由宿主注入，重载只影响服务端半）。
+**它不能替代重启。** 重建 fiber 会重新执行 `apply()`，但 `lib/*.js` 的模块体来自 Node 的 ESM 缓存，不会重读磁盘。v0.8.0 曾把「重载后 `/scan` 的 version 当场变了」当成模块重新求值的证据——那是误判：`version` 读的是磁盘上的 `package.json`，文件变了它就变，跟代码有没有重新执行无关。v0.9.0 用一条**只有新代码才会打印的日志文案**做对照，reload 之后仍是旧文案，才把这条界限钉死：
 
+| 改了什么 | 生效方式 |
+|---|---|
+| `cordis.patch.yml` 里的 config | 热重载，几秒 |
+| 浏览器侧 `lib/client.js` | 刷新页面（宿主重新注入 bundle） |
+| 宿主侧 `lib/index.js` / `api.js` / `scan.js` / `host.js` | **重启 DeepSeekRuntime** |
+| 新增 HTTP 路由 | 必须重启（路由表在进程启动时建立） |
+
+面板顶部的版本一致性检查会在界面版本与宿主实例版本不一致时直接提示重启。
+
+
+### 14. 宿主侧探针（v0.9.0）——卡的是主进程还是渲染进程
+
+面板以前只看得到浏览器。但「整个窗口一顿一顿」有一半的锅在宿主进程：`sessionController.list()` 一次返回多少行、序列化后多大、花了多久，`process.memoryUsage()` 的 RSS/heap 涨到哪，每秒有几百个 `job/list` 事件在推——这些数以前只能靠猜。
+
+v0.9.0 在宿主侧包了一层 `sessionController.list`：**原样调用原函数、原样返回原结果**，只在外面记耗时、行数、键数与粗估字节；每 10 次调用才做一次 `JSON.stringify` 采样，避免探针自己变成卡顿源。同时订阅 `session/event`、`session/follow`、`job/list`、`agent/status` 四类事件算速率，每 60 秒取一次 `process.memoryUsage()`。
+
+面板的「宿主」卡片显示：会话列表最近/最慢耗时、行数、粗估体积、RSS 与 heapUsed、内存增长、事件每分钟速率、探针状态。
+
+这层立刻兑现了一个数字：**本机宿主 RSS 1.58 GB / heapUsed 1.48 GB**。它解释了「插件一多就卡」的真身——不是 JS 算得慢，是主进程背着 1.5 GB 堆在做序列化。
+
+包装器踩过一个真 bug：reload 时旧 fiber 的 dispose 会把新 fiber 刚装上的包装拆掉，`/host` 从此永远 `installed:false`。修法是让包装归属挂在 controller 的 Symbol 上，新 fiber 重绑（rebind）而不是叠加，陈旧 dispose 发现归属不是自己就什么都不做（这条有回归测试守着）。
+
+配置：`hostProbe`（默认 `true`）、`hostProbeMs`（默认 `60000`，5s–600s）。
 
 ## 实测证据（来自浏览器，不是静态推测）
 
@@ -273,8 +294,9 @@ node bin/doctor.mjs --history --limit 30   # 最近 30 条帧预算快照（来�
 | POST | `/perf-doctor/api/probe` | 浏览器自报 DOM 命中情况（写到 `.state/probe.jsonl`） |
 | POST | `/perf-doctor/api/metrics` | 浏览器每 15 秒上报一次帧预算快照（写到 `.state/metrics.jsonl`，4 MB 轮转） |
 | GET | `/perf-doctor/api/history?limit=N` | 最近 N 条帧预算快照，按时间正序（默认 120，最大 500） |
+| GET | `/perf-doctor/api/host` | 宿主侧探针：会话列表耗时/行数/体积、RSS 与 heap、事件速率 |
 | GET | `/perf-doctor/api/plugins` | 带浏览器端的插件清单，含 `live` / `disabled` / `toggleable` / `reason` |
-| POST | `/perf-doctor/api/reload` | 让宿主重载本插件（重新 import 磁盘上的 `lib/`），返回 202 |
+| POST | `/perf-doctor/api/reload` | 让宿主重建本插件实例（重跑 `apply()`；**不**重读 `lib/*.js`），返回 202 |
 | POST | `/perf-doctor/api/toggle` | `{name, enabled}`：实时暂停或恢复一个第三方插件（写 `.state/toggles.jsonl`） |
 | POST | `/perf-doctor/api/compare` | `{kind:"base"|"after", sample}`：A/B 采样落盘（`.state/ab.jsonl`） |
 
@@ -294,6 +316,8 @@ node bin/doctor.mjs --history --limit 30   # 最近 30 条帧预算快照（来�
 | `degradeBelow` | `45` | 降级阈值 fps：低于「阈值 − 8」连续 3 秒升一级，高于阈值连续 6 秒退一级 |
 | `intrinsicMin` | `160` | 占位高度下限（px） |
 | `intrinsicMax` | `900` | 占位高度上限（px） |
+| `hostProbe` | `true` | 宿主侧探针：包一层 `sessionController.list` 记耗时/行数/体积，并采 `process.memoryUsage()` 与事件速率 |
+| `hostProbeMs` | `60000` | 宿主内存采样间隔（5s–600s） |
 | `top` | `8` | 报告里列出的插件条数 |
 | `log` | `true` | 往 `.state/events.jsonl` 记加载与扫描结果 |
 | `profileDir` | 自动 | 扫描哪个 profile，留空 = 自动探测 |
@@ -354,11 +378,12 @@ node bin/doctor.mjs --history --limit 30   # 最近 30 条帧预算快照（来�
 
 ```
 lib/scan.js      静态扫描器（纯函数，可单测）
+lib/host.js      宿主侧探针：list 包装、事件速率、内存采样（纯函数可单测）
 lib/api.js       HTTP 路由 + Markdown 报告
 lib/index.js     宿主半：配置、路由挂载、启动时扫一次
 lib/client.js    浏览器半：CSS 注入、帧率表、采样器、设置面板
 bin/doctor.mjs   命令行体检
-test/            32 个用例（扫描 12 / 路由 10 / 客户端 10）
+test/            90 个用例（扫描 / 宿主 / 路由 / 统计 / 客户端）
 ```
 
 零第三方依赖，只 import Node 内置模块和本包内的相对路径。
@@ -366,7 +391,7 @@ test/            32 个用例（扫描 12 / 路由 10 / 客户端 10）
 ## 开发
 
 ```bash
-node --test        # 75/75
+node --test        # 90/90
 node --check lib/client.js
 node bin/doctor.mjs --dir test/.tmp/profile   # 用 fixture 跑
 node scripts/release.mjs --pack-only          # 彩排：跑测试 + 打包 + 回读清单，不动任何文件

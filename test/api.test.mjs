@@ -89,6 +89,7 @@ test("mountApi registers every route and the disposer removes them", () => {
     `${PREFIX}/compare`,
     `${PREFIX}/config`,
     `${PREFIX}/history`,
+    `${PREFIX}/host`,
     `${PREFIX}/metrics`,
     `${PREFIX}/ping`,
     `${PREFIX}/plugins`,

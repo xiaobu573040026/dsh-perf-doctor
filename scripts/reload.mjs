@@ -1,18 +1,27 @@
 #!/usr/bin/env node
 /**
- * 让宿主重新加载本插件，不用重启 DeepSeekRuntime。
+ * 重建本插件实例（不是重新加载代码）。
  *
- * 原理（2026-11-28 实测）：宿主的 hmr 监听的是 profile 的 cordis.patch.yml，
- * 不监听 link: 安装的包内部文件。所以改完代码后，往 profile patch 里追加一行
- * 注释，宿主就会重建插件实例，重新 require 磁盘上的 lib/*.js。
+ * 两条路：
+ *   1) POST /perf-doctor/api/reload —— 插件自己 disable 再 loader.create()，重建 fiber、重跑 apply()
+ *   2) HTTP 不通时 touch profile 的 cordis.patch.yml —— 宿主 hmr 监听那个文件
+ *
+ * 它能做到什么、不能做到什么（2026-12-12 实测钉死）：
+ *   ✅ 重新执行 apply()：重挂路由、重读配置、重建探针与定时器
+ *   ❌ 重新求值 lib/*.js —— Node 的 ESM 缓存按 URL 命中，fiber 重建不会让它失效
+ *      （v0.8.0 曾用「重载后 /scan 的 version 变了」当作模块重新求值的证据，
+ *        那是误判：version 读的是磁盘 package.json，文件一变它就变。）
+ *
+ * 所以：改了 cordis.patch.yml 的 config → 本脚本；改了 lib/*.js 的代码 → 重启 DeepSeekRuntime。
+ * 浏览器侧 lib/client.js → 刷新页面（宿主重新注入 bundle）。
  *
  * 用法：
- *   node scripts/reload.mjs            # touch + 等 15 秒 + 报告版本
+ *   node scripts/reload.mjs            # 重建 + 等 15 秒 + 报告
  *   node scripts/reload.mjs --wait 30  # 等更久
  *   node scripts/reload.mjs --dry-run  # 只打印将要改哪个文件
  *
- * 安全：改之前把原文件备份到 <stateDir>/patch.bak；只追加注释，不改语义。
- * 若 profile patch 里已有本脚本写的旧注释，会被原地替换，不会无限增长。
+ * 安全：改 patch 之前备份到 <stateDir>/patch.bak；只追加一行注释，不改语义；
+ * 旧注释原地替换，不会无限增长。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -76,8 +85,6 @@ if (!fs.existsSync(patch)) {
   process.exit(2);
 }
 
-/* Preferred path: ask the running plugin to remount itself (POST /reload).
-   Fallback: touch the profile patch, which the host's hmr watches. */
 async function askPlugin() {
   const base = process.env.DSH_WEB_URL;
   if (!base) return { ok: false, reason: "DSH_WEB_URL 未设置" };
@@ -103,7 +110,13 @@ const kept = original
 const stamp = `${MARK}${new Date().toISOString()}\n`;
 
 if (dryRun) {
-  console.log(JSON.stringify({ dryRun: true, patch, bytesBefore: Buffer.byteLength(original), bytesAfter: Buffer.byteLength(kept + stamp) }, null, 2));
+  console.log(
+    JSON.stringify(
+      { dryRun: true, patch, bytesBefore: Buffer.byteLength(original), bytesAfter: Buffer.byteLength(kept + stamp) },
+      null,
+      2,
+    ),
+  );
   process.exit(0);
 }
 
@@ -133,27 +146,25 @@ while (Date.now() < deadline) {
 }
 
 const reloaded = Boolean(seen.at) && seen.at !== before.at;
-const ok = seen.version === wanted;
 console.log(
   JSON.stringify(
     {
       patch,
-      touchedAt: new Date().toISOString(),
+      at: new Date().toISOString(),
       via: viaHttp.ok ? "http" : "patch-touch",
       fallbackReason: viaHttp.ok ? undefined : viaHttp.reason,
       versionOnDisk: wanted,
       versionLoadedBefore: before.version,
       versionLoadedAfter: seen.version,
       reloaded,
-      upToDate: ok,
-      hint: reloaded && ok
-        ? "宿主已重载并跑在磁盘版本上，刷新页面即可看到新界面。"
-        : reloaded
-          ? `宿主重载了，但加载的仍是 v${seen.version}（磁盘 v${wanted}）：确认 lib/ 已保存、再跑一次。`
-          : "宿主没在等待时间内重载：再跑一次，或在 DeepSeekRuntime 里重启。",
+      codeReloaded: false,
+      hint: reloaded
+        ? "fiber 已重建、apply() 重跑过。改的是 cordis.patch.yml 的 config 就到这一步为止；改了 lib/*.js 的代码请重启 DeepSeekRuntime；只改了 lib/client.js 请刷新页面。"
+        : "宿主没在等待时间内重建实例：再跑一次，或在 DeepSeekRuntime 里重启。",
+      note: "versionLoadedAfter 只反映磁盘 package.json，不能证明模块重新求值（ESM 缓存按 URL 命中）。",
     },
     null,
     2,
   ),
 );
-process.exit(ok ? 0 : 1);
+process.exit(reloaded ? 0 : 1);
