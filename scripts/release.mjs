@@ -258,9 +258,15 @@ const credArgs = pushToken
   : [];
 const pushEnv = pushToken ? { ...process.env, GH_TOKEN: pushToken } : process.env;
 if (!skipPush) {
-  const pushArgs = [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", "HEAD:main", tag];
+  // schannel dies against github.com with "server closed abruptly (missing
+  // close_notify)" or "failed to receive handshake" — 5/5 attempts failed on
+  // 2026-12-12 while the very same command with sslBackend=openssl pushed fine.
+  // So retry across backends instead of only sleeping: schannel first (it is the
+  // Windows default and usually works), then openssl for the rest.
+  const backends = ["schannel", "openssl", "openssl", "openssl", "openssl"];
   let pushed = false;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
+    const pushArgs = [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", `http.sslBackend=${backends[attempt - 1]}`, "push", "origin", "HEAD:main", tag];
     try {
       run("git", pushArgs, { stdio: ["ignore", "pipe", "inherit"], env: pushEnv });
       pushed = true;
@@ -350,7 +356,7 @@ if (m && token) {
 // ── 9. 快照分支 ───────────────────────────────────────────────────────────
 try {
   run("git", ["branch", "-f", `release/${version}`, tag]);
-  run("git", [...credArgs, "-c", "http.version=HTTP/1.1", "push", "origin", `release/${version}`]);
+  run("git", [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.sslBackend=openssl", "push", "origin", `release/${version}`]);
   log(`快照分支 release/${version} 已推送`);
 } catch (e) {
   console.log(`  快照分支推送失败（不影响发布）：${String(e.stderr || e.message).split("\n")[0]}`);
