@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-12
+
+- 新增「会话体积」体检：扫 `<DSH_HOME>/sessions/**/session.v4.jsonl.zstd`，给出会话数、总 zstd 体积、超阈值个数与 Top 5；报告与面板「宿主」卡片各出一行。本机实测：**106 个会话 / 191 MB（zstd）/ 5 个 ≥8 MB / 最大 33.2 MB**
+- 报告新增「会话体积」小节（表格 + 归档建议）。zstd 解压按 5–10× 放大，所以排序比绝对值更有用——宿主 heap 1.48 GB 的大头在这里，不在插件
+- `scanSessions` 是纯函数、可单测（3 个用例：真实文件排序、缺失/空目录不抛错、scanProfile 携带该块）
+- 发布脚本修两个 Windows 硬坑：GNU tar 把 `-f C:\...` 当远程主机 → `--force-local` + 相对路径；git push 的 schannel 握手 5/5 失败 → 重试时轮换 `sslBackend=openssl`
+
+
 ## [0.9.0] — 2026-12-12
 
 - 新增宿主侧探针：包一层 `sessionController.list`，只在外面记耗时/行数/键数/粗估字节（每 10 次调用才采样一次序列化，避免探针自己变成卡顿源）；订阅 `session/event`、`session/follow`、`job/list`、`agent/status` 算事件速率；每 60 秒采 `process.memoryUsage()`。新增 `GET /perf-doctor/api/host`，面板新增「宿主」卡片。实测本机宿主 **RSS 1.58 GB / heapUsed 1.48 GB**

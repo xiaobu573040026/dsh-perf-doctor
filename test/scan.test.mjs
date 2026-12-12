@@ -12,6 +12,7 @@ import {
   scanBundle,
   scanPatches,
   scanProfile,
+  scanSessions,
   scoreOf,
 } from "../lib/scan.js";
 
@@ -197,4 +198,48 @@ test("scanProfile reports the patch matrix across installed bundles", () => {
   const scan = scanProfile(profile);
   assert.equal(scan.patches.conflicts.length, 1);
   assert.equal(scan.patches.conflicts[0].plugins.length, 2);
+});
+
+/* Sessions are measured from real files on disk, so the fixture writes exact
+   byte counts. These are zstd sizes, not heap sizes — but the ranking is what a
+   user acts on, and it is the only view that names the offending session. */
+test("scanSessions ranks real files and counts those over the warn line", () => {
+  const root = path.join(TMP, "sessions");
+  fs.rmSync(root, { recursive: true, force: true });
+  const mk = (ws, id, bytes) => {
+    const dir = path.join(root, ws, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "session.v4.jsonl.zstd"), Buffer.alloc(bytes));
+  };
+  mk("ws-a", "session-big", 9 * 1048576);
+  mk("ws-a", "session-small", 1048576);
+  mk("ws-b", "session-mid", 2 * 1048576);
+  fs.mkdirSync(path.join(root, "ws-b", "not-a-session"), { recursive: true });
+
+  const s = scanSessions(root, { warnMb: 8 });
+  assert.equal(s.count, 3, "only directories holding the session file count");
+  assert.equal(s.bytes, 12 * 1048576);
+  assert.equal(s.over, 1);
+  assert.deepEqual(
+    s.top.map((x) => x.id),
+    ["session-big", "session-mid", "session-small"],
+  );
+  assert.equal(s.top[0].mb, 9);
+  assert.equal(s.top[0].workspace, "ws-a");
+});
+
+test("scanSessions survives a missing root and an empty one", () => {
+  assert.equal(scanSessions(path.join(TMP, "nope")).count, 0);
+  const empty = path.join(TMP, "empty-sessions");
+  fs.mkdirSync(empty, { recursive: true });
+  const s = scanSessions(empty);
+  assert.equal(s.count, 0);
+  assert.deepEqual(s.top, []);
+  assert.equal(s.bytes, 0);
+});
+
+test("scanProfile attaches a sessions block even when the dir is absent", () => {
+  const out = scanProfile(freshProfile([]));
+  assert.ok(out.sessions, "sessions block present");
+  assert.equal(typeof out.sessions.count, "number");
 });
