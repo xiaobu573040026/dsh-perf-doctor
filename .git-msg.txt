@@ -1,0 +1,17 @@
+chore: 归档声明 -- 宿主侧能力已并入忆枢，本仓库不再维护
+
+归档日期 2026-12-14。
+
+## 为什么
+宿主侧（静态审计 scan.js + 主进程探针 host.js）已原样移植进 dsh-memory-nexus（忆枢），
+在忆枢的「性能」页里运行，配置/证据链/UI 与忆枢其余部分统一。
+
+## 归档前的重要发现
+v0.9.1 有 12 个能力已失效：新版 DSH 去掉了它们依赖的 DOM 契约。
+证据来自插件自己的 probe.jsonl 最后一条：turnSelector=none，
+[data-chat-turn]=0 / [data-chat-flow-key]=0，而 turnNodes() 要求 >=3 个节点。
+整条链路（每轮渲染测量/LoAF/自动降级/插件暂停/A·B）全部读不到数据。
+
+## 保留
+源码与历史 release 保留；scan.js / host.js 零依赖零硬编码，仍可用；
+RESEARCH.md / GAP-ANALYSIS.md 的分析仍有效。

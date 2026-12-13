@@ -1,3 +1,7 @@
+> **⚠️ 本仓库已于 2026-12-14 归档，不再维护。**
+> 宿主侧能力（静态审计 + 主进程探针）已并入 [dsh-memory-nexus（忆枢）](https://github.com/xiaobu573040026/dsh-memory-nexus) 的「性能」页。
+> 新版 DSH 改掉了本插件 12 个能力依赖的 DOM 契约，详见 [ARCHIVE.md](./ARCHIVE.md)。
+
 # dsh-perf-doctor
 
 > DeepSeekRuntime 客户端性能诊断与提速。先告诉你**是谁**在拖慢窗口，再给你**三个能随手关掉的开关**。

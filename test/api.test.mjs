@@ -98,6 +98,8 @@ test("mountApi registers every route and the disposer removes them", () => {
     `${PREFIX}/report`,
     `${PREFIX}/sample`,
     `${PREFIX}/scan`,
+    `${PREFIX}/sessions/archive`,
+    `${PREFIX}/sessions/restore`,
     `${PREFIX}/toggle`,
   ]);
   dispose();
@@ -544,4 +546,77 @@ test("POST /reload is 503 without a loader", async () => {
   const { routes } = setup();
   const res = await call({}, routes, "/reload", { method: "POST" });
   assert.equal(res.statusCode, 503);
+});
+
+test("POST /sessions/archive: dryRun plans without moving, then archives for real", async () => {
+  const { routes } = setup();
+  const root = path.join(TMP, "sessions");
+  const id = "session-11111111-2222-3333-4444-555555555555";
+  const dir = path.join(root, "ws", id);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "session.v4.jsonl.zstd");
+  fs.writeFileSync(file, Buffer.alloc(2048, 1));
+  const old = new Date(Date.now() - 7_200_000);
+  fs.utimesSync(file, old, old);
+
+  const dry = await call({}, routes, "/sessions/archive", {
+    method: "POST",
+    body: JSON.stringify({ ids: [id], dryRun: true }),
+  });
+  assert.equal(dry.statusCode, 200);
+  const dryBody = JSON.parse(dry.body);
+  assert.equal(dryBody.dryRun, true);
+  assert.equal(dryBody.willArchive.length, 1);
+  assert.equal(dryBody.willArchive[0].bytes, 2048);
+  assert.ok(fs.existsSync(dir), "dryRun must not move anything");
+
+  const real = await call({}, routes, "/sessions/archive", {
+    method: "POST",
+    body: JSON.stringify({ ids: [id] }),
+  });
+  assert.equal(real.statusCode, 200);
+  const realBody = JSON.parse(real.body);
+  console.log("REAL", real.statusCode, real.body.slice(0, 400), "exists:", fs.existsSync(dir), "root:", root);
+  assert.equal(realBody.archived.length, 1);
+  assert.equal(realBody.restartRequired, true);
+  assert.equal(fs.existsSync(dir), false);
+  assert.ok(fs.existsSync(path.join(root, ".archived", "ws", id, "session.v4.jsonl.zstd")));
+});
+
+test("POST /sessions/restore: moves an archived session back to the live tree", async () => {
+  const { routes } = setup();
+  const root = path.join(TMP, "sessions");
+  const id = "session-22222222-3333-4444-5555-666666666666";
+  const live = path.join(root, "ws", id);
+  fs.mkdirSync(live, { recursive: true });
+  const file = path.join(live, "session.v4.jsonl.zstd");
+  fs.writeFileSync(file, Buffer.alloc(512, 1));
+  const old = new Date(Date.now() - 7_200_000);
+  fs.utimesSync(file, old, old);
+
+  await call({}, routes, "/sessions/archive", { method: "POST", body: JSON.stringify({ ids: [id] }) });
+  assert.equal(fs.existsSync(live), false);
+
+  const back = await call({}, routes, "/sessions/restore", {
+    method: "POST",
+    body: JSON.stringify({ ids: [id] }),
+  });
+  assert.equal(back.statusCode, 200);
+  assert.equal(JSON.parse(back.body).restored.length, 1);
+  assert.ok(fs.existsSync(path.join(live, "session.v4.jsonl.zstd")));
+});
+
+test("POST /sessions/archive: enforces origin, method and a non-empty id list", async () => {
+  const { routes } = setup();
+  const cross = await call({}, routes, "/sessions/archive", {
+    method: "POST",
+    headers: { host: "127.0.0.1:1", origin: "http://evil.example" },
+    body: JSON.stringify({ ids: ["x"] }),
+  });
+  assert.equal(cross.statusCode, 403);
+  const empty = await call({}, routes, "/sessions/archive", { method: "POST", body: "{}" });
+  assert.equal(empty.statusCode, 400);
+  assert.equal(JSON.parse(empty.body).error, "no-ids");
+  const wrong = await call({}, routes, "/sessions/archive", { method: "GET" });
+  assert.equal(wrong.statusCode, 405);
 });
